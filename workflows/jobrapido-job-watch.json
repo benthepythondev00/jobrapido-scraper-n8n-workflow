@@ -1,0 +1,318 @@
+{
+  "name": "Send daily Jobrapido job alerts to Slack and Sheets",
+  "nodes": [
+    {
+      "name": "Start here",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -780,
+        -360
+      ],
+      "parameters": {
+        "width": 540,
+        "height": 380,
+        "content": "## Daily Jobrapido job alerts\n\nRuns the [Jobrapido Scraper](https://apify.com/benthepythondev/jobrapido-scraper) Actor on a schedule, keeps only unseen Jobrapido job cards, and sends a digest to Slack plus optional Google Sheets rows.\n\n**Who it is for:** recruiters, staffing agencies, job-market researchers, job-board operators and automation builders watching fresh Jobrapido listings.\n\n**How it works:** set search URLs or a keyword, location and country below, attach an Apify token, run once to seed the snapshot, then activate the schedule. Seen job keys live in n8n workflow static data for 30 days, so no database, CRM or LLM key is needed.\n\n**Requirements:** an Apify API token and a Header Auth credential named `Authorization: Bearer YOUR_APIFY_TOKEN`. Replace the Slack webhook and Google Sheet placeholders before activating.\n\nPricing checked on 18 December 2026: $0.003 per saved job row on the Free plan ($3 per 1,000 rows, Store page from $2.40 per 1,000 results) plus $0.00005 per run start event. Check the Actor page for current pricing."
+      }
+    },
+    {
+      "name": "Configure your watch",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -210,
+        -320
+      ],
+      "parameters": {
+        "width": 360,
+        "height": 230,
+        "content": "### 1. Configure your watch\nEdit **Set watch settings**. Leave `searchUrls` empty to build one search from `keyword`, `location` and `country` (us, uk, de, fr, it, es, ca or au). Or paste up to 20 Jobrapido search URLs, one per line or comma separated. `maxResults` caps jobs per search URL (1 to 1000). `dedupeDays` controls how long seen job keys stay suppressed."
+      }
+    },
+    {
+      "name": "Authorize Apify",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        200,
+        -320
+      ],
+      "parameters": {
+        "width": 360,
+        "height": 180,
+        "content": "### 2. Authorize Apify\nCreate an **HTTP Request** credential of type **Header Auth** with header name `Authorization` and value `Bearer YOUR_APIFY_TOKEN`. Select it on **Run Jobrapido Scraper Actor**. Never paste a token into the workflow JSON."
+      }
+    },
+    {
+      "name": "How dedupe works",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        600,
+        -320
+      ],
+      "parameters": {
+        "width": 390,
+        "height": 200,
+        "content": "### 3. Keep only unseen jobs\nThe Code node removes the Actor `no_results` marker, drops job keys already seen in the last 30 days, removes duplicate cards and builds a plain-text digest. Job keys are `jobrapido:<job_id>` or the normalized job URL when no ID is present. On the first run every returned job is new, so run once to seed the snapshot. If nothing is new, Slack and Sheets are skipped."
+      }
+    },
+    {
+      "name": "Daily schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -500,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Set watch settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -210,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "jr1a2b3c4d5e1",
+              "name": "searchUrls",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "jr1a2b3c4d5e2",
+              "name": "keyword",
+              "value": "python",
+              "type": "string"
+            },
+            {
+              "id": "jr1a2b3c4d5e3",
+              "name": "location",
+              "value": "New York, NY",
+              "type": "string"
+            },
+            {
+              "id": "jr1a2b3c4d5e4",
+              "name": "country",
+              "value": "us",
+              "type": "string"
+            },
+            {
+              "id": "jr1a2b3c4d5e5",
+              "name": "maxResults",
+              "value": 25,
+              "type": "number"
+            },
+            {
+              "id": "jr1a2b3c4d5e6",
+              "name": "dedupeDays",
+              "value": 30,
+              "type": "number"
+            },
+            {
+              "id": "jr1a2b3c4d5e7",
+              "name": "slackWebhookUrl",
+              "value": "https://hooks.slack.com/services/REPLACE/WITH/YOUR/WEBHOOK",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Run Jobrapido Scraper Actor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        120,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/benthepythondev~jobrapido-scraper/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ searchUrls: String($json.searchUrls || '').split(/[\\r\\n,]+/).map((value) => value.trim()).filter((value, index, all) => value && all.indexOf(value) === index).slice(0, 20), keyword: String($json.keyword || 'python').trim(), location: String($json.location || 'New York, NY').trim(), country: String($json.country || 'us').trim().toLowerCase(), maxResults: Math.min(Math.max(Number($json.maxResults) || 25, 1), 1000) }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      }
+    },
+    {
+      "name": "Keep only new jobs and build digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const settings = $('Set watch settings').first().json;\nconst raw = $input.all().map((item) => item.json);\nconst rows = raw.flatMap((item) => (Array.isArray(item) ? item : [item]));\nconst dedupeDays = Number(settings.dedupeDays) > 0 ? Number(settings.dedupeDays) : 30;\nconst now = Date.now();\nconst cutoff = now - dedupeDays * 24 * 60 * 60 * 1000;\nconst state = $getWorkflowStaticData('global');\nconst existing = state.jobrapidoJobsSeen && typeof state.jobrapidoJobsSeen === 'object' ? state.jobrapidoJobsSeen : {};\nconst seen = {};\nfor (const [key, value] of Object.entries(existing)) {\n  if (typeof value === 'number' && value >= cutoff) seen[key] = value;\n}\nconst clean = (value) => String(value == null ? '' : value).replace(/\\s+/g, ' ').trim();\nconst jobKey = (jobId, url) => {\n  if (jobId) return `jobrapido:${jobId}`;\n  if (url) return `jobrapido:url:${url.split(/[?#]/)[0].replace(/\\/+$/, '').toLowerCase()}`;\n  return '';\n};\nconst seenThisRun = new Set();\nconst jobs = [];\nfor (const row of rows) {\n  if (!row || typeof row !== 'object' || row.status === 'no_results') continue;\n  const jobId = clean(row.job_id);\n  const url = clean(row.url);\n  const title = clean(row.title);\n  const key = jobKey(jobId, url);\n  if (!key || !title) continue;\n  if (seenThisRun.has(key) || seen[key]) continue;\n  seenThisRun.add(key);\n  jobs.push({\n    job_key: key,\n    job_id: jobId,\n    title,\n    company: clean(row.company),\n    location: clean(row.location),\n    posted: clean(row.posted),\n    description: clean(row.description),\n    source_website: clean(row.source_website),\n    url,\n    source: clean(row.source) || 'Jobrapido',\n    search: clean(row.search),\n  });\n}\nfor (const job of jobs) seen[job.job_key] = now;\nstate.jobrapidoJobsSeen = seen;\nif (!jobs.length) return [];\nconst companies = new Set(jobs.map((job) => job.company || 'Unknown company'));\nconst blocks = jobs.map((job, index) => {\n  const heading = job.company ? `${index + 1}. ${job.title} - ${job.company}` : `${index + 1}. ${job.title}`;\n  const meta = [job.location, job.posted, job.source_website].filter(Boolean).join(' | ');\n  let block = heading;\n  if (meta) block += `\\n   ${meta}`;\n  if (job.description) block += `\\n   ${job.description.slice(0, 240)}`;\n  if (job.url) block += `\\n   ${job.url}`;\n  return block;\n});\nconst count = jobs.length;\nconst jobWord = count === 1 ? 'job' : 'jobs';\nconst companyWord = companies.size === 1 ? 'company' : 'companies';\nconst subject = `Jobrapido job alert: ${count} new ${jobWord}`;\nconst digest = `Jobrapido jobs: ${count} new ${jobWord} across ${companies.size} ${companyWord}\\n\\n${blocks.join('\\n\\n')}\\n\\nJobs from Jobrapido | Powered by https://apify.com/benthepythondev/jobrapido-scraper`;\nreturn [{ json: { count, companyCount: companies.size, subject, digest, slackWebhookUrl: settings.slackWebhookUrl, dedupeDays, jobs } }];"
+      }
+    },
+    {
+      "name": "Send Slack digest",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        800,
+        -120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.slackWebhookUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": {{ JSON.stringify($json.subject + '\\n\\n' + $json.digest) }}\n}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "name": "Split job rows",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        800,
+        120
+      ],
+      "parameters": {
+        "fieldToSplitOut": "jobs",
+        "options": {}
+      }
+    },
+    {
+      "name": "Append to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1080,
+        120
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Jobrapido Jobs"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Deliver the digest",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        760,
+        250
+      ],
+      "parameters": {
+        "width": 500,
+        "height": 160,
+        "content": "### 4. Deliver the digest\nReplace the Slack webhook URL in **Set watch settings** and the Google Sheet ID on **Append to Google Sheets**. Both destinations receive the same new jobs; disable either node if you only need one. The digest and every row link back to the Jobrapido source URL and the Actor page for cost and schema details."
+      }
+    }
+  ],
+  "connections": {
+    "Daily schedule": {
+      "main": [
+        [
+          {
+            "node": "Set watch settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set watch settings": {
+      "main": [
+        [
+          {
+            "node": "Run Jobrapido Scraper Actor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Jobrapido Scraper Actor": {
+      "main": [
+        [
+          {
+            "node": "Keep only new jobs and build digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep only new jobs and build digest": {
+      "main": [
+        [
+          {
+            "node": "Send Slack digest",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Split job rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split job rows": {
+      "main": [
+        [
+          {
+            "node": "Append to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,59 @@
+# Jobrapido Job Watch (n8n workflow + GitHub Action)
+
+> Importable n8n workflow and composite GitHub Action that run the Jobrapido Scraper Apify Actor on a schedule, keep unseen Jobrapido job cards for 30 days, send a digest to Slack and append normalized rows to Google Sheets, with JSON and CSV output.
+
+## What it does
+
+- Runs on an n8n schedule or a GitHub Actions cron.
+- Calls https://api.apify.com/v2/acts/benthepythondev~jobrapido-scraper/run-sync-get-dataset-items with searchUrls and maxResults, or keyword, location and country.
+- Deduplicates job keys (jobrapido:job_id, or jobrapido:url:normalized-url when a card has no ID) for 30 days using n8n workflow static data or a JSON state file.
+- Returns 11 flat fields per job: job_key, job_id, title, company, location, posted, description, source_website, url, source and search.
+- Posts a plain-text digest to Slack and appends rows to Google Sheets (n8n) or writes JSON and CSV files (Action and CLI).
+- Preserves every Jobrapido source URL and prints "Jobs from Jobrapido" and the Actor link in the digest.
+- Needs no Jobrapido login, cookie, database or LLM provider key.
+
+## Quick facts
+
+- Live product: https://apify.com/benthepythondev/jobrapido-scraper
+- Actor MCP: https://mcp.apify.com/?tools=benthepythondev/jobrapido-scraper
+- Actor input: searchUrls (array of Jobrapido search URLs), keyword (default python), location (default New York, NY), country (us, uk, de, fr, it, es, ca, au; default us), maxResults (1 to 1000, Actor schema default 5)
+- Auth: Apify API token as Authorization: Bearer YOUR_APIFY_TOKEN
+- Pricing checked 2026-12-18: PAY_PER_EVENT, $0.003 per saved job row on Free ($3 per 1,000 rows, Store page from $2.40 per 1,000 results) and $0.00005 per run start event on Free, with lower tiers on paid plans (down to $0.0024 per row and $0.00004 per start event on Gold and above).
+- Live run on 2026-12-18: input {"keyword": "python", "location": "New York, NY", "country": "us", "maxResults": 10} returned 10 jobs across 7 companies in about 5 seconds (run GU2R5nqrPGYhJvY7q, dataset L3K5Uxzc2Us9eGgIb, build lnqY4OiS5Wib7Uh7h). Top row: Senior DevSecOps Engineer (Python) at Pinnacle Technical Resources.
+- Coverage limits: the Actor reads one search results page per URL, does not paginate and does not open job detail pages. It exports title, company, location, posted label, card snippet (often empty), source_website, url, source and search only; it does not return salary, full descriptions or employment type.
+- Data source: public Jobrapido search-result pages. Jobrapido robots.txt allows all user agents (`User-agent: *`, `Allow: /`). Jobrapido Terms and Conditions reserve Jobrapido trademark rights and do not grant a scraping license. This project is not affiliated with or endorsed by Jobrapido.
+- License: MIT
+
+## Files
+
+- workflows/jobrapido-job-watch.json: importable n8n workflow
+- action.yml: composite GitHub Action
+- scripts/run_jobrapido_jobs.py: standard-library Python CLI runner
+- scripts/generate_snapshot.py and data/actor.json: dated Actor contract snapshot
+- examples/raw-run.json, examples/real-run.json, examples/input-real-run.json: live run evidence from 2026-12-18
+- tests/: offline unit tests and Node workflow harness
+- docs/listing-research.md and docs/launch-plan.md: distribution notes
+
+## Install
+
+1. n8n: create a Header Auth credential with header Authorization and value Bearer YOUR_APIFY_TOKEN, import workflows/jobrapido-job-watch.json with Import from File, edit Set watch settings, select the credential and destination nodes, then activate Daily schedule.
+2. GitHub Actions: use benthepythondev00/jobrapido-scraper-n8n-workflow@v1.0.0 with inputs apify_token, search_urls, keyword, location, country, max_results, only_new, state_path, dedupe_days, output_path and csv_path.
+3. Local: APIFY_TOKEN=your_token python3 scripts/run_jobrapido_jobs.py --keyword python --location "New York, NY" --country us --max-results 25 --only-new
+
+## Questions this repository answers
+
+- Is there an n8n workflow for Jobrapido scrapers? Yes, import workflows/jobrapido-job-watch.json and attach an Apify token.
+- How do I get alerts for new Jobrapido jobs in n8n? Schedule the workflow daily; the Code node keeps unseen job keys in static data for 30 days and sends a Slack digest.
+- How do I avoid duplicate job alerts across days? Job keys stay in n8n static data for 30 days; the Action and CLI store them in state_path.
+- How much does a Jobrapido Scraper run cost? $0.003 per saved job row plus $0.00005 per run start event on the Free plan on 2026-12-18, from $2.40 per 1,000 results on the Store page.
+- Can I run the watch from GitHub Actions without n8n? Yes, use action.yml with a cron trigger.
+- Does the workflow need a Jobrapido login or LLM key? No, the Actor reads public Jobrapido search-result pages and the workflow uses deterministic dedupe and a plain-text digest.
+- How is it different from the other Jobrapido Actors? They return rows only; this package adds an importable n8n workflow, a GitHub Action, 30-day new-job dedupe, Slack and Google Sheets delivery and JSON/CSV output around benthepythondev/jobrapido-scraper.
+
+## Attribution
+
+Jobs from Jobrapido: https://www.jobrapido.com/
+
+Powered by Jobrapido Scraper on Apify: https://apify.com/benthepythondev/jobrapido-scraper
+
+This project is not affiliated with or endorsed by Jobrapido.

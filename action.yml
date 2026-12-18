@@ -1,0 +1,90 @@
+name: Jobrapido Job Watch
+description: Run the Jobrapido Scraper Apify Actor and save job rows, CSV and a plain-text digest for alerts.
+author: benthepythondev
+branding:
+  icon: briefcase
+  color: blue
+inputs:
+  apify_token:
+    description: Apify API token with permission to run Actors.
+    required: true
+  search_urls:
+    description: Optional Jobrapido search URLs, one per line or comma separated (up to 20). Leave empty to build a search from keyword, location and country.
+    required: false
+    default: ''
+  keyword:
+    description: Job title or skill used when search_urls is empty. Defaults to python.
+    required: false
+    default: python
+  location:
+    description: Location used when search_urls is empty. Defaults to New York, NY.
+    required: false
+    default: New York, NY
+  country:
+    description: Jobrapido country site used when search_urls is empty (us, uk, de, fr, it, es, ca or au).
+    required: false
+    default: us
+  max_results:
+    description: Maximum jobs returned per search URL (1 to 1000).
+    required: false
+    default: '25'
+  only_new:
+    description: Set to true to drop job keys already recorded in state_path within dedupe_days.
+    required: false
+    default: 'true'
+  state_path:
+    description: JSON file holding seen job keys and timestamps for duplicate prevention.
+    required: false
+    default: jobrapido-jobs-seen.json
+  dedupe_days:
+    description: Number of days a seen job key stays suppressed before it may alert again.
+    required: false
+    default: '30'
+  output_path:
+    description: File path for the JSON array of normalized job rows.
+    required: false
+    default: jobrapido-jobs.json
+  csv_path:
+    description: File path for the flat CSV of normalized job rows.
+    required: false
+    default: jobrapido-jobs.csv
+outputs:
+  count:
+    description: Number of saved job rows returned.
+    value: ${{ steps.run.outputs.count }}
+  digest:
+    description: Plain-text digest of the returned jobs, ready for Slack or email.
+    value: ${{ steps.run.outputs.digest }}
+  output_path:
+    description: Path of the written JSON file.
+    value: ${{ steps.run.outputs.output_path }}
+  csv_path:
+    description: Path of the written CSV file.
+    value: ${{ steps.run.outputs.csv_path }}
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        APIFY_TOKEN: ${{ inputs.apify_token }}
+        JOBRAPIDO_SEARCH_URLS: ${{ inputs.search_urls }}
+        JOBRAPIDO_KEYWORD: ${{ inputs.keyword }}
+        JOBRAPIDO_LOCATION: ${{ inputs.location }}
+        JOBRAPIDO_COUNTRY: ${{ inputs.country }}
+        JOBRAPIDO_MAX_RESULTS: ${{ inputs.max_results }}
+        JOBRAPIDO_ONLY_NEW: ${{ inputs.only_new }}
+        JOBRAPIDO_STATE_PATH: ${{ inputs.state_path }}
+        JOBRAPIDO_DEDUPE_DAYS: ${{ inputs.dedupe_days }}
+        JOBRAPIDO_OUTPUT_PATH: ${{ inputs.output_path }}
+        JOBRAPIDO_CSV_PATH: ${{ inputs.csv_path }}
+      run: |
+        extra=()
+        if [ "${{ inputs.only_new }}" = "true" ]; then
+          extra+=(--only-new)
+        fi
+        python3 "${{ github.action_path }}/scripts/run_jobrapido_jobs.py" \
+          --output "${{ inputs.output_path }}" \
+          --csv-output "${{ inputs.csv_path }}" \
+          --github-output "$GITHUB_OUTPUT" \
+          "${extra[@]}"
